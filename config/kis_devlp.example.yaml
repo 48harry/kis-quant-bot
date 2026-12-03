@@ -1,0 +1,29 @@
+# cp config/kis_devlp.example.yaml config/kis_devlp.yaml 후 실제 값으로 수정
+# (config/ 폴더의 다른 파일은 git 에서 제외됨)
+
+# 실전투자 앱키 / 앱시크릿 (KIS Developers 발급)
+my_app: "실전_앱키"
+my_sec: "실전_앱시크릿"
+
+# 모의투자 앱키 / 앱시크릿
+paper_app: "모의_앱키"
+paper_sec: "모의_앱시크릿"
+
+# HTS ID (KIS Developers 고객 ID) - 체결통보 등에 사용
+my_htsid: "HTS_ID"
+
+# 계좌번호 앞 8자리
+my_acct_stock: "12345678"    # 실전 주식계좌
+my_paper_stock: "50000000"   # 모의 주식계좌
+
+# 계좌번호 뒤 2자리 (01: 종합계좌)
+my_prod: "01"
+
+# User-Agent (기본값 사용 권장)
+my_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+
+# 서버 주소 (생략 시 kis_auth.py 기본값 사용)
+prod: "https://openapi.koreainvestment.com:9443"
+vps: "https://openapivts.koreainvestment.com:29443"
+ops: "ws://ops.koreainvestment.com:21000"
+vops: "ws://ops.koreainvestment.com:31000"

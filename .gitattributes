@@ -1,0 +1,15 @@
+# 줄바꿈 고정: 이 PC 의 전역 core.autocrlf=true 가 체크아웃 때 소스를 CRLF 로 바꾸지 않게 한다.
+# .bat 은 cmd 가 CRLF 를 기대하고, .ps1 은 UTF-8 BOM + CRLF 로 저장한다 (CLAUDE.md Windows 스크립트 규칙).
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+# KIS 공식 샘플(수정 금지)과 독립 백테스터는 받은 그대로 바이트 단위로 보관한다 (줄바꿈도 바꾸지 않음)
+auth/** -text
+domestic_stock/** -text
+backtester/** -text
+*.png binary
+*.ico binary
+*.jpg binary
+*.woff binary
+*.woff2 binary

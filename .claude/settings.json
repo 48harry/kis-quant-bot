@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "WebFetch",
+      "Bash(python scripts/news_stance.py *)",
+      "Edit(./logs/news/**)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./config/kis_devlp.yaml)",
+      "Read(./config/KIS*)"
+    ]
+  }
+}

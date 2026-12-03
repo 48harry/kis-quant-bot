@@ -1,0 +1,38 @@
+# ── 비밀값 / 로컬 설정 ─────────────────────────────
+# KIS 앱키·시크릿·계좌번호(kis_devlp.yaml)와 토큰 캐시(KIS{YYYYMMDD})
+config/*
+!config/kis_devlp.example.yaml
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.local
+!**/.env.example
+
+# ── Python ────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ── IDE / OS ──────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ── Claude Code 로컬 설정 ─────────────────────────
+.claude/settings.local.json
+
+# ── 로그 ──────────────────────────────────────────
+*.log
+logs/
+
+# backtester/ 하위 산출물(node_modules, .lean-workspace, .master 등)은 backtester/.gitignore 가 처리

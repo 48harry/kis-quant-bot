@@ -1,0 +1,25 @@
+# 테스트 커버리지 설정 (pytest --cov 가 읽는다)
+#   pytest --cov --cov-report=term-missing
+# 측정 대상: 봇·대시보드·스크립트. KIS 공식 샘플(domestic_stock/, auth/)과 독립 백테스터(backtester/)는 제외.
+[run]
+branch = True
+source =
+    main
+    kis_auth
+    strategy_builder
+    dashboard
+    scripts
+omit =
+    tests/*
+    backtester/*
+    domestic_stock/*
+    auth/*
+
+[report]
+skip_covered = False
+show_missing = True
+precision = 1
+exclude_also =
+    if __name__ == .__main__.:
+    if TYPE_CHECKING:
+    raise NotImplementedError

@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>자동매매 대시보드</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>자동매매 대시보드</h1>
+      <nav class="env-tabs" aria-label="계좌 전환">
+        <a id="tabSelf" class="env-tab active" aria-current="page">…</a>
+        <a id="tabPeer" class="env-tab" href="#" title="다른 계좌 대시보드로 이동">
+          <span id="peerDot" class="peer-dot" aria-hidden="true"></span><span id="peerLabel">…</span>
+        </a>
+      </nav>
+    </div>
+    <div class="status" id="statusBox" aria-live="polite">
+      <span class="status-icon" id="statusIcon" aria-hidden="true"></span>
+      <strong id="statusLabel">연결 중</strong>
+      <span class="muted" id="statusMsg"></span>
+    </div>
+    <div class="actions">
+      <button id="btnStart" class="btn primary">▶ 시작</button>
+      <button id="btnStop" class="btn">■ 정지</button>
+      <button id="btnSettings" class="btn">⚙ 설정</button>
+      <button id="btnKill" class="btn danger">⚠ 수동 킬 스위치</button>
+      <button id="btnTheme" class="btn icon" title="테마 전환" aria-label="테마 전환">◐</button>
+    </div>
+  </header>
+
+  <div class="real-banner" id="realBanner" role="note" hidden></div>
+  <main>
+    <!-- 지금 조치가 필요한 것만 (킬 스위치·손실 한도 근접, 하락 국면, 시세 지연, 위험한 설정) -->
+    <section class="alerts" id="alerts" aria-label="주의" aria-live="polite" hidden></section>
+
+    <section class="tiles" aria-label="핵심 지표">
+      <article class="tile hero">
+        <div class="tile-label">총평가금액</div>
+        <div class="tile-value" id="kpiTotal">–</div>
+        <div class="tile-delta" id="kpiTotalDelta"></div>
+      </article>
+      <article class="tile">
+        <div class="tile-label" id="kpiTodayLabel">오늘 실현손익</div>
+        <div class="tile-value" id="kpiToday">–</div>
+        <div class="meter" aria-hidden="true" id="dailyMeterTrack" hidden><div class="meter-fill" id="dailyMeter"></div></div>
+        <div class="tile-sub" id="kpiTodaySub"></div>
+      </article>
+      <article class="tile">
+        <div class="tile-label" id="kpiPnlLabel">세션 손익 (기준 자산 대비)</div>
+        <div class="tile-value" id="kpiPnl">–</div>
+        <div class="tile-sub" id="kpiBaseline"></div>
+      </article>
+      <article class="tile">
+        <div class="tile-label" id="kpiKillLabel">킬 스위치 여유</div>
+        <div class="tile-value" id="kpiKill">–</div>
+        <div class="meter" aria-hidden="true"><div class="meter-fill" id="killMeter"></div></div>
+        <div class="tile-sub" id="kpiKillSub"></div>
+      </article>
+      <article class="tile">
+        <div class="tile-label">예수금</div>
+        <div class="tile-value" id="kpiCash">–</div>
+        <div class="tile-sub" id="kpiAccountAt"></div>
+      </article>
+    </section>
+
+    <section class="card" id="allocPanel" hidden>
+      <div class="card-head"><h2>자산배분</h2><span class="muted small" id="allocInfo"></span>
+        <button type="button" class="btn danger" id="btnAllocResume" hidden>재개</button></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>종목</th><th>신호</th><th class="num">점수</th><th class="num">목표</th><th class="num">현재</th><th class="num">목표 주 / 보유</th></tr></thead>
+          <tbody id="allocBody"><tr><td colspan="6" class="empty-row">–</td></tr></tbody>
+        </table>
+      </div>
+      <p class="small muted" id="allocResult"></p>
+    </section>
+
+    <section class="card" id="overnightPanel" hidden>
+      <div class="card-head"><h2>오버나잇</h2><span class="muted small" id="overnightInfo"></span>
+        <button type="button" class="btn danger" id="btnOvernightResume" hidden>재개</button></div>
+      <div class="table-wrap">
+        <table class="kv">
+          <tbody id="overnightBody"><tr><td class="empty-row">–</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="watchCard">
+      <div class="card-head"><h2>관심종목</h2><span class="muted small" id="watchInfo"></span></div>
+      <div class="table-wrap">
+        <table>
+          <thead id="watchHead"><tr><th>종목</th><th class="num">현재가</th><th class="num">RSI</th><th class="num">오늘 매수</th><th>최근 검토</th><th>최근 틱</th></tr></thead>
+          <tbody id="watchBody"><tr><td colspan="6" class="empty-row">–</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 뉴스 스탠스: 요약줄의 상태 배지는 접혀 있어도 30초마다 갱신(파일 읽기뿐, KIS 호출 없음), 본문은 펼쳤을 때만 그린다 -->
+    <details class="card fold" id="foldNews">
+      <summary><h2>뉴스 스탠스 <span class="news-badge off" id="newsBadge">…</span></h2> <span class="muted small" id="newsHead"></span></summary>
+      <div class="fold-body">
+        <div class="card-head">
+          <p class="small muted" id="newsMeta">–</p>
+          <p class="small muted" id="newsAuto"></p>
+          <div class="actions">
+            <button type="button" class="btn small" id="btnNewsOff" hidden
+                    title="오늘 15:10 재조정 전에 누르면 기울기 없이 재조정하고 들고 있던 위성 ETF 는 팝니다. 15:10 이후에는 내일까지 효과 없음">오늘 끄기</button>
+            <button type="button" class="btn small" id="btnNewsOn" hidden>다시 켜기</button>
+          </div>
+        </div>
+        <p class="small news-reason" id="newsReason" hidden></p>
+        <p class="news-summary" id="newsSummary"></p>
+        <h3 class="sub-head">자산배분 요인 세기 G <span class="muted small">(−2.5 ~ +2.5, 지속성 가중)</span></h3>
+        <div class="news-factors" id="newsFactors"></div>
+        <p class="small" id="newsPreview"></p>
+        <h3 class="sub-head">사건 <span class="muted small" id="newsCount"></span></h3>
+        <ul class="news-events" id="newsEvents"><li class="empty-row">–</li></ul>
+      </div>
+    </details>
+
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-head">
+          <h2>보유 종목</h2>
+          <button class="btn small" id="btnRefreshAccount">↻ 새로고침</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>종목</th><th class="num">수량</th><th class="num">평균단가</th><th class="num">현재가</th><th class="num">평가손익</th><th class="num">수익률</th></tr></thead>
+            <tbody id="holdBody"><tr><td colspan="6" class="empty-row">–</td></tr></tbody>
+          </table>
+        </div>
+        <h3 class="sub-head">미체결 주문 <span class="muted small" id="pendingCount"></span></h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>시각</th><th>종목</th><th>구분</th><th class="num">주문</th><th class="num">미체결</th><th class="num">가격</th></tr></thead>
+            <tbody id="pendBody"><tr><td colspan="6" class="empty-row">–</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>이벤트</h2></div>
+        <ul class="feed" id="eventFeed"><li class="empty-row">–</li></ul>
+      </section>
+    </div>
+
+    <section class="card chart-card">
+      <div class="card-head">
+        <h2>총평가금액 추이 <span class="muted small">(이번 세션, 10초 간격)</span></h2>
+        <div class="legend-inline small muted">
+          <span class="ref-key base"></span>기준 자산
+          <span class="ref-key kill"></span>킬 스위치 발동선
+        </div>
+      </div>
+      <div class="chart-wrap" id="chartWrap">
+        <svg id="equityChart" role="img" aria-label="총평가금액 추이"></svg>
+        <div class="tooltip" id="chartTip" hidden></div>
+        <div class="empty" id="chartEmpty">봇이 운영 중일 때 데이터가 쌓입니다</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>로그</h2>
+        <label class="inline small muted"><input type="checkbox" id="logWarnOnly"> 경고 이상만</label>
+      </div>
+      <pre class="logs" id="logBox" tabindex="0"></pre>
+    </section>
+
+    <!-- 분석 칸: 접혀 있으면 조회하지 않는다 (펼침 상태는 이 브라우저에 기억) -->
+    <details class="card fold" id="foldShadow">
+      <summary><h2>프리셋 가상 비교 <span class="muted small" id="shPeriod"></span></h2></summary>
+      <div class="fold-body">
+        <div class="card-head">
+          <p class="small muted">같은 실시간 틱에 프리셋별 엔진을 붙여 주문 없이 계산한 가상 손익입니다 (매수 매도1·매도 매수1 체결 가정,
+            짝 종목·주문 상한 등 계좌 안전장치 제외). '현재 설정(가상)'과 '실제 체결'의 차이가 체결·안전장치 영향입니다.
+            MFE/MAE 는 보유 중 최고·최저 수익률 평균입니다.</p>
+          <select id="shDays" aria-label="비교 기간">
+            <option value="1">오늘</option>
+            <option value="5">최근 5일</option>
+            <option value="20">최근 20일</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>변형</th><th class="num">거래</th><th class="num">승률</th><th class="num">손익</th>
+              <th class="num">평균 순수익</th><th class="num">MFE / MAE</th><th>청산 사유</th></tr></thead>
+            <tbody id="shBody"><tr><td colspan="7" class="empty-row">–</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+
+    <details class="card fold" id="foldErrors">
+      <summary><h2>오류 요약 <span class="muted small" id="lsPeriod"></span> <span class="muted small" id="lsBadge"></span></h2></summary>
+      <div class="fold-body">
+        <div class="card-head">
+          <p class="small muted" id="lsLevels"></p>
+          <div class="actions">
+            <select id="lsDays" aria-label="분석 기간">
+              <option value="1">오늘</option>
+              <option value="7">최근 7일</option>
+              <option value="30">최근 30일</option>
+            </select>
+            <button class="btn small" id="btnReport">📋 보고서 생성</button>
+          </div>
+        </div>
+        <ol class="suggestions" id="lsSuggestions"></ol>
+        <div class="grid-2">
+          <div>
+            <h3 class="sub-head">오류 유형 (상위)</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>수준</th><th class="num">횟수</th><th>마지막</th><th>유형</th></tr></thead>
+                <tbody id="lsErrors"><tr><td colspan="4" class="empty-row">–</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <h3 class="sub-head">KIS API 실패 (엔드포인트별)</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>엔드포인트</th><th class="num">호출 초과</th><th class="num" title="초당 호출 초과로 재시도를 다 쓰고 실패">재시도 소진</th><th class="num">요청 실패</th><th class="num">HTTP 오류</th></tr></thead>
+                <tbody id="lsApi"><tr><td colspan="5" class="empty-row">–</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <details class="card fold" id="foldReviews">
+      <summary><h2>시그널 검토 판단 <span class="muted small">logs/review_decisions.jsonl</span></h2></summary>
+      <div class="fold-body">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>시각</th><th>종목</th><th class="num">가격</th><th class="num">RSI</th><th>판단</th><th class="num">확신도</th><th>검토기</th><th>사유</th></tr></thead>
+            <tbody id="reviewBody"><tr><td colspan="8" class="empty-row">아직 판단 기록이 없습니다</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <dialog id="settingsDlg">
+    <form method="dialog" id="settingsForm">
+      <div class="dlg-head">
+        <h2>운영 설정</h2>
+        <p class="muted small">관심종목·전략·검토기 변경은 봇 재시작 후 적용됩니다. 나머지는 저장하면 바로 반영됩니다.</p>
+        <nav class="dlg-tabs" role="tablist" aria-label="설정 분류">
+          <button type="button" role="tab" data-tab="basic" class="active">기본<span class="badge" hidden></span></button>
+          <button type="button" role="tab" data-tab="alloc">자산배분<span class="badge" hidden></span></button>
+          <button type="button" role="tab" data-tab="risk">위험 관리<span class="badge" hidden></span></button>
+          <button type="button" role="tab" data-tab="scalp">초단타<span class="badge" hidden></span></button>
+          <button type="button" role="tab" data-tab="fine">세부 조정<span class="badge" hidden></span></button>
+          <button type="button" role="tab" data-tab="swing">RSI 스윙<span class="badge" hidden></span></button>
+        </nav>
+      </div>
+
+      <div class="dlg-body">
+        <section class="tab-panel" data-panel="basic" role="tabpanel">
+          <fieldset>
+            <legend>프리셋 <span class="muted small" id="presetCurrent"></span></legend>
+            <p class="muted small">누르면 초단타·RSI 스윙 값과 킬 스위치 손실률이 각 탭에 채워집니다(바뀐 칸 표시). <b>저장을 눌러야 적용</b>됩니다.
+              주문 금액·상한·비중·관심종목·전략·검토기·1단계 국면은 바뀌지 않습니다.</p>
+            <div class="preset-grid" id="presetGrid"></div>
+            <p class="small" id="presetNote" role="status"></p>
+          </fieldset>
+          <fieldset>
+            <legend>관심종목 <span class="small" id="uniCount"></span></legend>
+            <div class="uni-head">
+              <p class="muted small">거래가 활발한 국내 ETF 20개입니다(레버리지·2X·채권·해외지수 제외). 체크한 종목만 매매합니다.
+                KODEX 200 ↔ KODEX 인버스, KODEX 코스닥150 ↔ 코스닥150선물인버스는 둘 다 고르면 자동으로 짝이 됩니다(동시 보유 안 함).</p>
+              <button type="button" class="btn small" id="btnLoadQuotes" title="KIS 현재가 조회 20회 (모의투자는 약 10초)">현재가·거래대금 불러오기</button>
+            </div>
+            <div id="universeList" class="uni-list"></div>
+            <p class="muted small" id="uniMeta"></p>
+            <details class="uni-custom" id="customBox">
+              <summary>목록에 없는 종목 직접 입력 <span class="muted small" id="customCount"></span></summary>
+              <p class="muted small">짝 코드: 반대 방향 종목(인버스)을 적으면 한쪽을 보유하는 동안 다른 쪽은 사지 않습니다.</p>
+              <div id="watchRows"></div>
+              <button type="button" class="btn small" id="btnAddWatch">+ 종목 추가</button>
+            </details>
+          </fieldset>
+          <fieldset>
+            <legend>전략·검토</legend>
+            <div class="form-grid">
+              <label>매매 전략
+                <select name="strategy">
+                  <option value="alloc">자산배분 (ETF 추세추종, 하루 한 번 재조정·오버나잇)</option>
+                  <option value="scalp">초단타 (1초 틱 진입·청산)</option>
+                  <option value="swing_rsi">RSI 스윙 (일봉 과매도 1주 매수)</option>
+                </select>
+              </label>
+              <label>시그널 검토기
+                <select name="trade_reviewer">
+                  <option value="off">off - 검토 없음</option>
+                  <option value="local">local - 자체 규칙 모델</option>
+                </select>
+              </label>
+              <label>검토 거절 후 대기(초)<input type="number" name="review_cooldown_sec"></label>
+              <label class="check"><input type="checkbox" name="shadow_presets"> 프리셋 가상 비교 기록
+                <span class="muted small" title="같은 틱에 프리셋별 가상 엔진을 돌려 손익을 기록합니다. 주문·KIS 호출은 없습니다">(?)</span></label>
+            </div>
+          </fieldset>
+        </section>
+
+        <section class="tab-panel" data-panel="alloc" role="tabpanel" hidden>
+          <p class="muted small panel-note" data-when-not="alloc">지금 전략이 자산배분이 아니라 이 탭의 값은 쓰지 않습니다 (기본 탭 › 매매 전략).</p>
+          <fieldset data-when="alloc">
+            <legend>투자 대상·시그널</legend>
+            <div class="form-grid">
+              <label>위험자산 코드 (쉼표)<input type="text" name="alloc_assets" placeholder="069500,143850,133690,132030"
+                title="비중 상한은 1/종목 수. 기본: KODEX 200, TIGER 미국S&amp;P500선물(H), TIGER 미국나스닥100, KODEX 골드선물(H)"></label>
+              <label>현금 ETF 코드<input type="text" name="alloc_cash_code" placeholder="빈 값 = 예수금" maxlength="6"
+                title="남는 비중을 담을 ETF. 예산이 작으면 1주 가격 때문에 오차만 커지므로 빈 값(예수금)을 권합니다"></label>
+              <label>시그널
+                <select name="alloc_signal">
+                  <option value="ma120" title="120일선 위면 보유 - 검증 기준선">ma120 - 120일선 (기본)</option>
+                  <option value="composite" title="이평 60/120/200 + 3·6·12개월 모멘텀 6개 신호 평균">composite - 신호 6개 평균</option>
+                  <option value="rotation" title="3·6·12개월 수익률 평균 상위 2개에 50%씩, 월 1회 교체, 늘 100% 투자">rotation - 추세 순환 (상위 2개, 월 1회, 늘 투자)</option>
+                </select>
+              </label>
+              <label>변동성 목표(연 %)<input type="number" step="0.5" min="1" max="50" name="alloc_vol_target_pct"></label>
+              <label>공분산 일수<input type="number" min="10" max="120" name="alloc_cov_days"></label>
+              <span class="muted small" id="allocRotationHint" hidden>rotation 에서는 쓰지 않음</span>
+              <label>재조정 폭(%p)<input type="number" step="0.5" min="0.5" max="50" name="alloc_band_pct"
+                title="반올림한 목표 주식 수와 이보다 크게 어긋난 위험자산이 있을 때만 재조정합니다"></label>
+              <label>실행 시각<input type="text" name="alloc_exec_time" placeholder="15:10" maxlength="5"
+                title="09:10~15:12. 상대 호가 지정가로 내고 30초마다 남은 수량을 다시 냅니다(최대 3번, 15:18 까지)"></label>
+            </div>
+          </fieldset>
+          <fieldset class="risk" data-when="alloc">
+            <legend>돈의 크기·안전장치</legend>
+            <div class="form-grid">
+              <label>예산(원)<input type="number" step="10000" min="10000" name="alloc_budget"
+                title="실제 예산은 min(이 값, 대상 종목 평가액 + 현금). 실전은 올릴 때 '예산 변경' 확인, 최대치는 .env ALLOC_MAX_BUDGET"></label>
+              <label>1회 주문 상한(원)<input type="number" step="10000" min="10000" name="alloc_max_order_amount"
+                title="매수는 이 금액까지 줄이고 나머지는 다음 날, 매도는 이 금액 이하로 나눠 같은 날 냅니다. 실전은 올릴 때 '상한 변경'"></label>
+              <label>재조정 총 매매 한도(예산 %)<input type="number" step="5" min="1" max="200" name="alloc_max_trade_pct"></label>
+              <label>낙폭 한도(%)<input type="number" step="0.5" min="1" max="50" name="alloc_max_drawdown_pct"
+                title="고점 대비 이만큼 내려가면 대상 종목 전량 매도·정지. 사람이 계좌를 확인한 뒤 화면의 '재개'로 풉니다"></label>
+              <label class="check"><input type="checkbox" name="alloc_dry_run"> dry run (주문 없이 계획만 기록)
+                <span class="muted small" title="실전 첫날은 켠 채로 계획·가상 주문을 확인하고 끕니다">(?)</span></label>
+            </div>
+          </fieldset>
+        </section>
+
+        <section class="tab-panel" data-panel="risk" role="tabpanel" hidden>
+          <fieldset class="risk">
+            <legend>돈의 크기</legend>
+            <div class="form-grid">
+              <label>1회 주문 상한(원) <span class="muted" id="ceilHint"></span><input type="number" step="10000" min="0" name="max_order_amount"
+                title="한 번 주문 금액의 최대치. 실전에서 올리면 '상한 변경' 확인을 받습니다"></label>
+              <label data-when="scalp">1회 매수 금액(원) <span class="muted" id="capHint"></span><input type="number" step="10000" name="scalp_order_amount"></label>
+              <label>종목 비중 한도(%)<input type="number" step="0.5" name="max_position_pct"
+                title="한 종목 보유 금액이 총자산의 이 % 를 넘으면 사지 않습니다"></label>
+              <label data-when="scalp">종목 보유 금액 상한(원, 0=1회 금액×2)<input type="number" step="10000" min="0" name="scalp_max_position_amount"
+                title="추가매수를 합친 한 종목 보유 금액의 최대치. 1회 주문 상한은 주문마다 따로 적용됩니다"></label>
+            </div>
+          </fieldset>
+          <fieldset class="risk">
+            <legend>손실 제한</legend>
+            <div class="form-grid">
+              <label>킬 스위치 손실률(%)<input type="number" step="0.5" name="kill_switch_loss_pct"
+                title="세션 시작 자산 대비 이만큼 잃으면 전량 매도하고 멈춥니다"></label>
+              <label data-when="scalp">하루 손실 한도(원, 0=끔)<input type="number" step="1000" min="0" name="daily_loss_limit"
+                title="오늘 초단타 실현손익 합이 -이 값 이하가 되면 그날 신규·추가 매수를 멈춥니다. 보유분 청산은 계속합니다"></label>
+              <label data-when="scalp">연속 손실 중지 횟수(0=끔)<input type="number" min="0" max="20" name="scalp_max_consecutive_losses"
+                title="종목별로 이 횟수만큼 연속 손실이 나면 아래 시간 동안 진입을 멈춥니다"></label>
+              <label data-when="scalp">연속 손실 뒤 중지(초)<input type="number" min="0" max="7200" name="scalp_pause_after_losses_sec"></label>
+            </div>
+          </fieldset>
+          <fieldset class="risk">
+            <legend>진입 제한</legend>
+            <div class="form-grid">
+              <label data-when="scalp">하루 최대 거래 횟수 (종목당, 회)<input type="number" min="0" max="500" name="scalp_max_trades_per_day"></label>
+              <label data-when="scalp">스프레드 상한(%)<input type="number" step="0.01" min="0.01" name="scalp_max_spread_pct"
+                title="매도1-매수1 호가 차이가 이보다 넓으면 진입하지 않습니다. 실전 틱 분석에서 넓은 스프레드 진입은 비용 전부터 손실 - 권장 0.04"></label>
+              <label data-when="scalp">호가 1칸 비용 상한(%, 0=끔)<input type="number" step="0.01" min="0" max="5" name="scalp_max_tick_pct"
+                title="호가 1칸이 가격의 이 % 를 넘는 종목은 진입하지 않습니다. 시장가 왕복에 1칸을 내주므로 저가 인버스(1칸 0.1~0.23%)는 초단타로 이익을 내기 어렵습니다"></label>
+              <label data-when="scalp">신규 진입 마감 시각<input type="text" name="scalp_no_entry_after" placeholder="15:10" maxlength="5"
+                title="이 시각 이후 신규 진입·추가매수를 하지 않습니다(09:00~15:20). 보유분은 15:20 에 정리합니다"></label>
+            </div>
+          </fieldset>
+          <fieldset class="risk">
+            <legend>1단계 · 하락 국면·시장 스탠스 (모든 프리셋 공통)</legend>
+            <div class="form-grid">
+              <label data-when="scalp">일간 하락 기준(%, 0=끔)<input type="number" step="0.1" min="0" max="10" name="scalp_regime_day_pct"
+                title="종목 또는 시장 기준 종목이 시가 대비 이만큼 이상 빠지면 신규·추가 매수를 멈춥니다. 절반까지 회복하면 풀립니다"></label>
+              <label data-when="scalp">시간 하락 기준(%, 0=끔)<input type="number" step="0.1" min="0" max="10" name="scalp_regime_hour_pct"
+                title="종목 또는 시장 기준 종목이 60분 전보다 이만큼 이상 빠지면 신규·추가 매수를 멈춥니다. 절반까지 회복하면 풀립니다"></label>
+              <label data-when="ref">시장 기준 종목<input type="text" name="scalp_regime_ref" placeholder="069500" maxlength="6"
+                title="이 종목의 하락 국면과 시장 스탠스를 모든 종목에 적용합니다(기본 KODEX 200). 관심종목에 있어야 동작하고, 없으면 하락 국면은 각 종목 자체만 보고 시장 스탠스는 꺼진 것과 같습니다. 빈 값 = 시장 기준 없음"></label>
+              <label class="check" data-when="regime"><input type="checkbox" name="scalp_regime_exit"> 하락 국면이 되면 손실 중인 보유분 청산
+                <span class="muted small" title="수익 중인 보유분은 원래 청산 규칙(트레일링 등)을 따릅니다">(?)</span></label>
+              <label class="check" data-when="scalp"><input type="checkbox" name="scalp_stance"> 시장 스탠스 - 기준 종목의 전일 대비 등락으로 신규 매수 조절
+                <span class="muted small" title="그날 시장 기준 종목의 전일 종가 대비 등락률로 등급을 정합니다: -2.5% 이하 급락 = 신규·추가 매수 중지, -1.0% 이하 약세 = 1회 매수 금액 ×0.75(최소 1주), 그 밖(보합·강세) ×1. 경계의 절반까지 돌아와야 한 단계 풀립니다. 인버스 종목·보유분 청산에는 적용하지 않습니다. 재생 평가에서 최근 실전 틱 조건을 못 넘어 기본은 꺼짐 - 섀도가 켬/끔을 매일 비교합니다">(?)</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="risk">
+            <legend>뉴스 스탠스</legend>
+            <p class="muted small">뉴스 스탠스: /news·대시보드 자동 분석이 쓴 판단을 자산배분 비중에 반영 (끄면 지금 전략 그대로)</p>
+            <div class="form-grid">
+              <label class="check"><input type="checkbox" name="news_enabled"> 뉴스 스탠스 적용</label>
+              <label class="check"><input type="checkbox" name="news_auto"> 뉴스 자동 분석 <span class="muted small"
+                title="평일 09:10~15:00, 오늘 09:00 이후 스탠스가 없으면 이 대시보드가 Claude Code(claude -p)로 /news --scheduled 를 실행합니다. 하루 최대 2번, 실패하면 디스코드 알림. '뉴스 스탠스 적용'이 꺼져 있으면 돌지 않습니다. 스탠스 파일은 모의·실전 공용이라 보통 실전 한 곳만 켭니다">(?)</span></label>
+              <label>기울기 한도(±%p)<input type="number" step="0.5" min="0" max="20" name="news_tilt_max_pct"
+                title="자산배분: 기존 종목이 기본 비중에서 이만큼(%p)까지만 움직입니다. 실전은 올릴 때 '스탠스 한도 변경' 확인"></label>
+              <label>위성 종목당 상한(%)<input type="number" step="0.5" min="0" max="20" name="news_sat_each_pct"
+                title="자산배분: 스탠스로 새로 사는 위성 종목 하나의 비중 상한. 합계 상한 이하. 실전은 올릴 때 '스탠스 한도 변경' 확인"></label>
+              <label>위성 합계 상한(%)<input type="number" step="0.5" min="0" max="20" name="news_sat_max_pct"
+                title="자산배분: 위성 종목 전체 비중의 상한. 실전은 올릴 때 '스탠스 한도 변경' 확인"></label>
+            </div>
+          </fieldset>
+        </section>
+
+        <section class="tab-panel" data-panel="scalp" role="tabpanel" hidden>
+          <p class="muted small panel-note" data-when-not="scalp">지금 전략은 RSI 스윙이라 이 탭의 값은 쓰지 않습니다.</p>
+          <fieldset>
+            <legend>진입</legend>
+            <div class="form-grid">
+              <label>진입 방식
+                <select name="scalp_mode">
+                  <option value="momentum">momentum - 고가 돌파</option>
+                  <option value="reversion">reversion - 평균 되돌림</option>
+                </select>
+              </label>
+              <label data-when="momentum">돌파 기준 구간(초)<input type="number" name="scalp_breakout_sec"></label>
+              <label>추세 필터(초, 0=끔)<input type="number" name="scalp_trend_sec"></label>
+              <label data-when="momentum">매수잔량/매도잔량 하한<input type="number" step="0.05" name="scalp_min_imbalance"></label>
+              <label>청산 후 대기(초)<input type="number" name="scalp_cooldown_sec"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>청산</legend>
+            <div class="form-grid">
+              <label>익절(%)<input type="number" step="0.01" name="scalp_take_profit_pct"></label>
+              <label>손절(%)<input type="number" step="0.01" name="scalp_stop_loss_pct"></label>
+              <label>익절 최소 호가 칸<input type="number" min="0" max="20" name="scalp_min_tp_ticks"
+                title="익절 폭은 익절(%)과 이 칸 수 중 큰 값. 저가 종목(KODEX 인버스 1칸≈0.1%)에 적용됩니다. 0=끔"></label>
+              <label>손절 최소 호가 칸<input type="number" min="0" max="20" name="scalp_min_sl_ticks"
+                title="손절 폭은 손절(%)과 이 칸 수 중 큰 값. 1칸 흔들림에 손절되지 않게 합니다. 0=끔"></label>
+              <label>트레일링(%)<input type="number" step="0.01" name="scalp_trailing_pct"></label>
+              <label>최대 보유(초)<input type="number" name="scalp_max_hold_sec"></label>
+              <label class="check" data-when="momentum"><input type="checkbox" name="scalp_trend_hold"> 추세 중엔 트레일링으로만 청산
+                <span class="muted small" title="수익 중이고 가격이 오르는 추세선 위면 익절·보유시간으로 팔지 않습니다 (보유시간 × '추세 보유 배수'까지, 기본 6배)">(?)</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>변동성 폭 (켜면 익절·손절·트레일 폭을 최근 1분 고저폭으로)</legend>
+            <div class="form-grid">
+              <label>변동성 폭 기간(분, 0=끔)<input type="number" min="0" max="60" name="scalp_vol_window_min"
+                title="켜면 익절·손절·트레일 폭을 최근 N분 평균 1분 고저폭 × 배수로 정합니다. 각 폭은 위 % 의 0.5~3배, 준비 전(켠 직후 몇 분)에는 위 % 를 씁니다"></label>
+              <label data-when="vol">변동성 익절 배수<input type="number" step="0.1" min="0.5" max="10" name="scalp_vol_tp_mult"
+                title="익절 폭 = 1분 고저폭 × 이 값 (예: 0.12% × 3 = 0.36%)"></label>
+              <label data-when="vol">변동성 손절 배수<input type="number" step="0.1" min="0.5" max="10" name="scalp_vol_sl_mult"
+                title="손절 폭 = 1분 고저폭 × 이 값. 1분 흔들림(1배)보다 커야 잡음에 손절되지 않습니다"></label>
+              <label data-when="vol">변동성 트레일 배수<input type="number" step="0.1" min="0.2" max="10" name="scalp_vol_trail_mult"
+                title="트레일링 폭 = 1분 고저폭 × 이 값 (트레일링(%)이 0 이면 트레일링 없음)"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>추가매수 (momentum)</legend>
+            <div class="form-grid">
+              <label data-when="momentum">추가매수 최대 횟수 (0=끔)<input type="number" min="0" max="5" name="scalp_max_adds"
+                title="보유 중 수익이 나고 새 고가를 돌파하면 더 삽니다. 추가 뒤 전체 손절선은 본전으로 올립니다"></label>
+              <label data-when="adds">추가매수 조건 수익(%)<input type="number" step="0.01" name="scalp_add_trigger_pct"
+                title="평균단가 대비 이만큼(최소 3호가) 수익일 때만 추가합니다"></label>
+              <label data-when="adds">추가 수량 비율<input type="number" step="0.05" min="0.1" max="1" name="scalp_add_ratio"
+                title="추가 수량 = 직전 매수 수량 × 비율 (예: 0.5 → 9주, 4주, 2주)"></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>비용 (손익 계산용)</legend>
+            <div class="form-grid">
+              <label>수수료 편도(%)<input type="number" step="0.001" min="0" max="1" name="scalp_commission_pct"
+                title="증권사 수수료 등급. 본전 손절선·연속 손실 판단·손익 표시에 씁니다"></label>
+              <label>매도 거래세(%)<input type="number" step="0.01" min="0" max="1" name="scalp_sell_tax_pct"
+                title="ETF 0, 주식은 약 0.15~0.2%"></label>
+            </div>
+          </fieldset>
+          <fieldset class="risk" data-when="scalp">
+            <legend>오버나잇</legend>
+            <p class="muted small">15:12~15:18 남은 현금으로 120일선 위인 종목만 사서 다음 세션 시작 때 팝니다. 오버나잇 종목을 손으로 들지 마세요 (봇이 같이 팝니다).</p>
+            <div class="form-grid">
+              <label class="check"><input type="checkbox" name="overnight_enabled"> 오버나잇 켜기 (다음 봇 시작부터)
+                <span class="muted small" title="낮에는 초단타, 15:12 에 예산 안의 남은 현금으로 ETF 를 사서 다음 날 아침 세션 시작 때 팝니다. 15:12 가격이 120일 이동평균 아래인 종목은 그날 사지 않습니다(현금). 실전은 켤 때 '오버나잇 켜기' 확인. 초단타 신규 진입 마감이 15:12 이전이어야 합니다. 보유 중에 끄면 봇이 팔지 않으니 아침 매도 뒤에 끄세요">(?)</span></label>
+              <label>종목 코드 (쉼표, 1~3개)<input type="text" name="overnight_codes" placeholder="102110"
+                title="예산을 똑같이 나눠 삽니다. 관심종목과 겹치면 안 됩니다(잔고로 체결을 확인하는 방식이 섞임). 102110 = TIGER 200 (사전 등록 평가, research-log §2-21)"></label>
+              <label>예산(원)<input type="number" step="10000" min="10000" name="overnight_budget"
+                title="사는 금액은 min(이 값, 매수가능 현금 + 못 판 보유). 1회 주문 상한씩 나눠 냅니다. 실전은 올릴 때 '예산 변경', 최대치는 .env OVERNIGHT_MAX_BUDGET"></label>
+              <label>낙폭 한도(예산 %)<input type="number" step="0.5" min="5" max="30" name="overnight_max_drawdown_pct"
+                title="밤 손익 누적이 고점보다 예산의 이만큼 줄면 오버나잇 매수를 멈춥니다(남은 보유는 아침에 팝니다). 봇을 정지한 뒤 오버나잇 칸의 '재개'로 풉니다"></label>
+              <label class="check"><input type="checkbox" name="overnight_dry_run"> dry run (주문 없이 계획만 기록)
+                <span class="muted small" title="첫날은 켠 채로 아침 매도·15:12 매수 계획을 확인하고 끕니다">(?)</span></label>
+            </div>
+          </fieldset>
+        </section>
+
+        <section class="tab-panel" data-panel="fine" role="tabpanel" hidden>
+          <p class="muted small panel-note">진입 필터·지표·청산 세부 값입니다. 프리셋이 모두 채우므로 보통은 손댈 필요가 없습니다.</p>
+          <div class="form-grid">
+            <label data-when="momentum">돌파 폭 하한(호가 칸)<input type="number" min="1" max="20" name="scalp_breakout_min_ticks"
+              title="가격이 직전 구간 고가보다 이 칸 수 이상 높아야 돌파로 봅니다. 1 = 1칸만 높아도 돌파. 9/30 실틱에서 1칸 돌파가 거래당 가장 나빴습니다"></label>
+            <label data-when="momentum">돌파 구간 폭 하한(칸, 0=끔)<input type="number" min="0" max="50" name="scalp_min_range_ticks"
+              title="직전 돌파 구간의 고가-저가가 이 칸 수보다 좁으면(박스가 너무 좁으면) 돌파해도 사지 않습니다"></label>
+            <label data-when="momentum">추격 한도(추세선 대비 %, 0=끔)<input type="number" step="0.01" min="0" max="5" name="scalp_max_chase_pct"
+              title="가격이 추세 EMA 보다 이 % 이상 위에 있으면 신규 매수하지 않습니다(추가매수에는 적용 안 함). 멀리 올라간 돌파는 되돌림이 잦았습니다"></label>
+            <label data-when="momentum">빠른 EMA(초)<input type="number" min="2" max="600" name="scalp_fast_sec"
+              title="돌파 매수는 빠른 EMA > 느린 EMA 일 때만 합니다"></label>
+            <label>느린 EMA(초)<input type="number" min="10" max="3600" name="scalp_slow_sec"
+              title="빠른 EMA 보다 길어야 합니다. 봇을 켠 뒤 이 시간이 지나야 매매를 시작합니다"></label>
+            <label>트레일링 발동 수익(%)<input type="number" step="0.01" min="0" max="10" name="scalp_trail_activate_pct"
+              title="수익이 이만큼 난 뒤부터 트레일링이 동작합니다. 실제 발동선은 트레일 폭 + 2호가 이상"></label>
+            <label data-when="momentum">추세 보유 배수<input type="number" step="0.5" min="1" max="20" name="scalp_trend_hold_mult"
+              title="추세 보유 중 보유시간 상한 = 최대 보유(초) × 이 값 (진입할 때 정해져, 보유 중 바꿔도 그 포지션엔 적용 안 됨)"></label>
+            <label data-when="reversion">되돌림 평균 창(초)<input type="number" min="20" max="3600" name="scalp_window_sec"
+              title="reversion 방식: 이 구간의 평균·표준편차로 되돌림을 판단합니다"></label>
+            <label data-when="reversion">되돌림 z 기준<input type="number" step="0.1" min="0.5" max="5" name="scalp_reversion_z"
+              title="reversion 방식: 평균보다 z 표준편차 이상 낮아진 뒤 반등하면 매수합니다. 클수록 드물고 깊은 되돌림만"></label>
+          </div>
+        </section>
+
+        <section class="tab-panel" data-panel="swing" role="tabpanel" hidden>
+          <p class="muted small panel-note" data-when-not="swing">지금 전략이 RSI 스윙이 아니라 이 탭의 값은 쓰지 않습니다.</p>
+          <div class="form-grid">
+            <label>RSI 매수 기준 (이하)<input type="number" step="0.5" name="rsi_buy_threshold"></label>
+            <label>종목당 주문 간격(초)<input type="number" name="min_order_interval_sec"></label>
+            <label>종목당 하루 매수 한도(회)<input type="number" name="max_buys_per_stock_per_day"></label>
+          </div>
+        </section>
+      </div>
+
+      <div class="dlg-foot">
+        <p class="change-summary small" id="changeSummary" aria-live="polite"></p>
+        <p class="form-error" id="settingsError" role="alert"></p>
+        <div class="dlg-actions">
+          <button type="button" id="btnCancelSettings" class="btn">취소</button>
+          <button id="btnSaveSettings" value="save" class="btn primary">저장</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
