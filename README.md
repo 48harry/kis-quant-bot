@@ -44,7 +44,7 @@
 ## 🏗 아키텍처
 
 ```mermaid
-flowchart LR
+flowchart TB
     U["🖥️ 브라우저<br/>대시보드"] <-->|HTTP| API
 
     subgraph P["대시보드 프로세스 (계좌당 1개)"]
