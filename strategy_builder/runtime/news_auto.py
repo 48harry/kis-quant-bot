@@ -249,7 +249,7 @@ def spawn_cli(cmd: Sequence[str], cwd: Path, env: Mapping[str, str], log_path: P
         OSError: 실행 파일을 띄우지 못했을 때.
     """
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    flags = subprocess.CREATE_NO_WINDOW if _IS_WINDOWS else 0  # type: ignore[attr-defined]
+    flags = subprocess.CREATE_NO_WINDOW if _IS_WINDOWS else 0  # type: ignore[attr-defined, unused-ignore]  # 윈도우에만 있음
     with open(log_path, "wb") as f:  # 자식이 핸들을 물려받으므로 부모 쪽은 바로 닫아도 된다
         popen = subprocess.Popen(
             list(cmd), cwd=cwd, env=dict(env), stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
