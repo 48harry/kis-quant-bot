@@ -14,6 +14,7 @@ import base64
 import gc
 import importlib
 import json
+import logging
 import os
 import threading
 import time as _time_mod
@@ -54,6 +55,19 @@ class TextResp:
 
 
 OK_BODY = {"rt_cd": "0", "msg_cd": "MCA00000", "msg1": "정상처리", "output": {"x": "1"}}
+
+
+@pytest.fixture(autouse=True)
+def _kis_auth_logs_debug(caplog):
+    """kis_auth 로거를 DEBUG 까지 잡는다 (디버그 출력이 print 대신 logging 으로 나간다)."""
+    caplog.set_level(logging.DEBUG, logger="kis_auth")
+
+
+def _logs(caplog) -> str:
+    """지금까지 kis_auth 가 남긴 로그 메시지를 줄바꿈으로 이어 돌려주고 비운다 (예전 출력 캡처 대신)."""
+    text = "\n".join(r.getMessage() for r in caplog.records)
+    caplog.clear()
+    return text
 
 
 @pytest.fixture
@@ -322,14 +336,14 @@ def test_auth_missing_account_key_returns_false(ka, monkeypatch):
     assert ka.auth("prod", "03") is False  # my_acct_future 없음 → KeyError → False
 
 
-def test_auth_debug_print_has_no_secrets(ka, monkeypatch, capsys):
+def test_auth_debug_print_has_no_secrets(ka, monkeypatch, caplog):
     monkeypatch.setitem(ka._cfg, "my_app", SECRETS[0])
     monkeypatch.setitem(ka._cfg, "my_sec", SECRETS[1])
     body, _ = _token_body(SECRETS[2])
     monkeypatch.setattr(ka.requests, "post", lambda *a, **k: _resp(200, body))
     ka._DEBUG = True
     assert ka.auth("prod") is True
-    out = capsys.readouterr().out
+    out = _logs(caplog)
     assert "get AUTH Key completed!" in out
     assert not any(s in out for s in SECRETS)
 
@@ -502,15 +516,15 @@ def test_min_interval_invalid_env_uses_default(ka, monkeypatch):
     assert mod._MIN_INTERVAL == {"prod": 0.05, "vps": 0.5}
 
 
-def test_smart_sleep(ka, monkeypatch, capsys):
+def test_smart_sleep(ka, monkeypatch, caplog):
     slept = []
     monkeypatch.setattr(ka.time, "sleep", slept.append)
     ka.changeTREnv("T", "vps", "01")
     ka.smart_sleep()
-    assert slept == [ka._MIN_INTERVAL["vps"]] and capsys.readouterr().out == ""
+    assert slept == [ka._MIN_INTERVAL["vps"]] and _logs(caplog) == ""
     ka._DEBUG = True
     ka.smart_sleep()
-    assert "[RateLimit] Sleeping" in capsys.readouterr().out
+    assert "[RateLimit] Sleeping" in _logs(caplog)
 
 
 # ---------------------------------------------------------------------------
@@ -543,7 +557,7 @@ def test_set_order_hash_key_failure(ka, monkeypatch, caplog):
 # APIResp / APIRespError
 # ---------------------------------------------------------------------------
 
-def test_apiresp_getters_and_print(ka, capsys):
+def test_apiresp_getters_and_print(ka, caplog):
     raw = _resp(200, {"rt_cd": "1", "msg_cd": "APBK0919", "msg1": "잔고부족"},
                 headers={"tr_cont": "M", "tr_id": "TTTC8434R", "Content-Type": "application/json"})
     r = ka.APIResp(raw)
@@ -552,10 +566,10 @@ def test_apiresp_getters_and_print(ka, capsys):
     assert r.getHeader()._fields == ("tr_cont", "tr_id")  # 소문자 헤더만
     assert r.getHeader().tr_cont == "M"
     r.printAll()
-    out = capsys.readouterr().out
+    out = _logs(caplog)
     assert "<Header>" in out and "-tr_cont: M" in out and "-msg1: 잔고부족" in out
     r.printError("/x")
-    out = capsys.readouterr().out
+    out = _logs(caplog)
     assert "Error in response:" in out and "APBK0919" in out and "/x" in out
 
 
@@ -571,19 +585,19 @@ def test_apiresp_rejects_non_object(ka):
         ka.APIResp(TextResp(200, "<html>"))
 
 
-def test_apiresp_error_objects(ka, capsys):
+def test_apiresp_error_objects(ka, caplog):
     e = ka.APIRespError(502, "Bad Gateway")
     assert not e.isOK() and e.getErrorCode() == "502" and e.getErrorMessage() == "Bad Gateway"
     body, header = e.getBody(), e.getHeader()
     assert body.rt_cd is None and body.anything is None
     assert header.tr_cont == "" and header.whatever == ""
     e.printAll()
-    out = capsys.readouterr().out
+    out = _logs(caplog)
     assert "Status Code: 502" in out and "Error Message: Bad Gateway" in out
     e.printError()
-    assert capsys.readouterr().out.strip() == "Error Code : 502 | Bad Gateway"
+    assert _logs(caplog).strip() == "Error Code : 502 | Bad Gateway"
     e.printError("/u")
-    assert "URL: /u" in capsys.readouterr().out
+    assert "URL: /u" in _logs(caplog)
 
 
 @pytest.mark.parametrize("text,code,msg", [
@@ -798,7 +812,7 @@ def test_url_fetch_append_headers(ka, monkeypatch):
     assert "gt_uid" not in seen[1] and seen[1]["tr_cont"] == ""
 
 
-def test_url_fetch_debug_masks_secrets(ka, monkeypatch, capsys):
+def test_url_fetch_debug_masks_secrets(ka, monkeypatch, caplog):
     ka._base_headers.update({"appkey": SECRETS[0], "appsecret": SECRETS[1],
                              "authorization": f"Bearer {SECRETS[2]}"})
     monkeypatch.setattr(ka, "_http_get", lambda *a, **k: _resp(200, OK_BODY, headers={"tr_cont": "D"}))
@@ -807,7 +821,7 @@ def test_url_fetch_debug_masks_secrets(ka, monkeypatch, capsys):
     ka._last_api_call_time = _time_mod.monotonic() + 100  # 대기 출력 경로
     res = ka._url_fetch("/x", "TTTC8434R", "", {"q": "1"})
     assert res.isOK()
-    out = capsys.readouterr().out
+    out = _logs(caplog)
     assert "< Sending Info >" in out and "TR: VTTC8434R" in out and "[RateLimit] Waiting" in out
     assert "'appkey': '***'" in out and "<Body>" in out and "-tr_cont: D" in out
     assert not any(s in out for s in SECRETS)
@@ -827,7 +841,7 @@ def test_url_fetch_rate_limiter_waits(ka, monkeypatch):
 # 웹소켓 샘플용 순수 도우미
 # ---------------------------------------------------------------------------
 
-def test_auth_ws_success(ka, monkeypatch, capsys):
+def test_auth_ws_success(ka, monkeypatch, caplog):
     seen = []
 
     def post(url, data, headers, timeout):
@@ -841,7 +855,7 @@ def test_auth_ws_success(ka, monkeypatch, capsys):
                      {"grant_type": "client_credentials", "appkey": "c", "secretkey": "d"})]
     assert ka._base_headers_ws["approval_key"] == SECRETS[3]
     assert ka.getTREnv().my_token == "TOKEN" and ka.isPaperTrading()  # 토큰 유지, 모의 환경
-    out = capsys.readouterr().out
+    out = _logs(caplog)
     assert "get AUTH Key completed!" in out and SECRETS[3] not in out
 
 
@@ -873,16 +887,16 @@ def test_reauth_ws_and_ws_header(ka, monkeypatch):
     assert len(calls) == 2
 
 
-def test_data_fetch_builds_message(ka, capsys):
+def test_data_fetch_builds_message(ka, caplog):
     ka._base_headers_ws["approval_key"] = SECRETS[3]
     msg = ka.data_fetch("H0STCNT0", "1", {"tr_key": "005930"}, appendHeaders={"custtype": "B", "x": "y"})
     assert msg["header"]["tr_type"] == "1" and msg["header"]["custtype"] == "B" and msg["header"]["x"] == "y"
     assert msg["body"] == {"input": {"tr_id": "H0STCNT0", "tr_key": "005930"}}
-    assert capsys.readouterr().out == ""
+    assert _logs(caplog) == ""
     ka._DEBUG = True
     msg = ka.data_fetch("H0STCNT0", "2", {"tr_key": "000660"}, appendHeaders={})
     assert msg["header"]["custtype"] == "P"
-    out = capsys.readouterr().out
+    out = _logs(caplog)
     assert "TR: H0STCNT0" in out and "'approval_key': '***'" in out and SECRETS[3] not in out
 
 
@@ -1007,7 +1021,7 @@ def test_ws_unsubscribe_sends(ka):
     assert len(ws.sent) == 1
 
 
-def test_ws_subscriber_handles_data_system_and_pingpong(ka, capsys):
+def test_ws_subscriber_handles_data_system_and_pingpong(ka, caplog):
     key, iv = "q" * 32, "w" * 16
     ka.add_data_map("H0STCNT0", columns=["code", "price"])
     ka.add_data_map("H0STASP0", columns=["code", "ask"], encrypt="Y", key=key, iv=iv)
@@ -1026,7 +1040,7 @@ def test_ws_subscriber_handles_data_system_and_pingpong(ka, capsys):
     assert got[1] == ("H0STCNT0", [{"code": "005930", "price": "71000"}])
     assert got[2] == ("H0STASP0", [{"code": "005930", "ask": "71100"}])
     assert got[3] == ("PINGPONG", [])
-    assert ws.pongs == [ping] and "[PINGPONG]" in capsys.readouterr().out
+    assert ws.pongs == [ping] and "[PINGPONG]" in _logs(caplog)
     assert ka.data_map["H0STCNT0"]["encrypt"] == "N"
 
 
@@ -1064,7 +1078,7 @@ class _FakeConnect:
         return False
 
 
-def test_ws_runner_with_fake_connect(ka, monkeypatch, capsys):
+def test_ws_runner_with_fake_connect(ka, monkeypatch, caplog):
     """가짜 connect 로 접속→구독 전송→수신 종료→재접속 실패→재시도 한도 종료 흐름 (네트워크 없음)"""
     ka.changeTREnv("T", "vps", "01")
     ws = FakeWS([])
@@ -1087,16 +1101,16 @@ def test_ws_runner_with_fake_connect(ka, monkeypatch, capsys):
     client.start(lambda *a: cb.append(a), result_all_data=True)
     assert urls[0] == ka._DEFAULT_URLS["vops"] + "/tryitout" and len(urls) == 3
     assert len(ws.sent) == 2 and client.retry_count == 2
-    assert client.result_all_data is True and "Connection exception" in capsys.readouterr().out
+    assert client.result_all_data is True and "Connection exception" in _logs(caplog)
 
 
-def test_ws_start_keyboard_interrupt(ka, monkeypatch, capsys):
+def test_ws_start_keyboard_interrupt(ka, monkeypatch, caplog):
     def connect(url):
         raise KeyboardInterrupt
 
     monkeypatch.setattr(ka.websockets, "connect", connect)
     ka.KISWebSocket("/x").start(lambda *a: None)
-    assert "Closing by KeyboardInterrupt" in capsys.readouterr().out
+    assert "Closing by KeyboardInterrupt" in _logs(caplog)
 
 
 def test_ws_runner_rejects_too_many_subscriptions(ka):
