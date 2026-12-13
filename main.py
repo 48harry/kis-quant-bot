@@ -40,7 +40,7 @@ from dotenv import load_dotenv
 import kis_auth as ka
 from strategy_builder.core import data_fetcher, indicators, kis_tr
 from strategy_builder.envutil import env_bool, env_float, env_int
-from strategy_builder.core.order_executor import OrderExecutor
+from strategy_builder.core.order_executor import OrderExecutor as OrderExecutor  # 대시보드가 bot.OrderExecutor 로 쓴다
 from strategy_builder.core.signal import Action, Signal
 from strategy_builder.core.websocket_manager import get_ws_manager
 from strategy_builder.review import TradeReviewer, build_trade_context, create_reviewer

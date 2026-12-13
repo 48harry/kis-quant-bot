@@ -203,7 +203,7 @@ class Proc(Protocol):
 class _CliProc:
     """`subprocess.Popen` 을 `Proc` 으로 감싼다."""
 
-    def __init__(self, popen: subprocess.Popen) -> None:
+    def __init__(self, popen: subprocess.Popen[Any]) -> None:
         """감쌀 Popen.
 
         Args:

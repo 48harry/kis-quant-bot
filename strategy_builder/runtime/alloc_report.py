@@ -139,14 +139,14 @@ def alloc_section(log_dir: Path, day: date) -> Optional[str]:
             head, rule = ("| 종목 | 목표 주 | 전 | 후 | 재조정 중간가 | 비고 |", "|---|---:|---:|---:|---:|---|") \
                 if prices is not None else ("| 종목 | 목표 주 | 전 | 후 |", "|---|---:|---:|---:|")
             lines += ["", head, rule]
-            weights = _obj(r.get("weights"))
+            target_weights = _obj(r.get("weights"))
             band = _obj(plans[-1].get("params")).get("band") if plans else None
             for c, n in target.items():
                 h = held.get(c, 0)
                 row = f"| {names.get(c, c)} | {n} | {h} | {after.get(c, '-') if after else '-'} |"
                 if prices is not None:
                     px = _obj(prices).get(c)
-                    why = _why(r.get("status"), n, h, px, weights.get(c), r.get("budget"), band)
+                    why = _why(r.get("status"), n, h, px, target_weights.get(c), r.get("budget"), band)
                     row += f" {_price(px)} | {why} |"
                 lines.append(row)
             lines.append("")

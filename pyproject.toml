@@ -1,0 +1,36 @@
+# 도구 설정만 둔다 (패키지 빌드 설정 없음). 테스트는 pytest.ini, 커버리지는 .coveragerc.
+
+[tool.ruff]
+target-version = "py311"
+extend-exclude = ["backtester", "domestic_stock", "auth"]
+
+[tool.ruff.lint]
+# CLAUDE.md 의 Lint 와 같은 규칙: 문법 오류(E9)·pyflakes(F)·bugbear(B)
+select = ["E9", "F", "B"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["main.py", "kis_auth.py", "strategy_builder", "dashboard"]
+strict = true
+warn_unreachable = false
+
+[[tool.mypy.overrides]]
+# 타입 정보가 없는 외부 패키지
+module = ["Crypto.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# strict 를 아직 통과하지 못한 모듈 - 고치면 이 목록에서 뺀다 (새 모듈은 처음부터 strict).
+# kis_auth 는 KIS 공식 샘플에서 온 코드, 나머지는 대부분 Optional 좁히기·pandas 스텁 반환형.
+module = [
+    "kis_auth",
+    "main",
+    "strategy_builder.core.indicators",
+    "strategy_builder.runtime.alloc_runner",
+    "strategy_builder.runtime.log_analysis",
+    "strategy_builder.runtime.overnight",
+    "strategy_builder.runtime.presets",
+    "strategy_builder.runtime.settings",
+    "strategy_builder.strategies.scalper",
+]
+ignore_errors = true

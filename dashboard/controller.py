@@ -359,7 +359,7 @@ class BotController:
         """
         ks = bot.get_active_kill_switch()
         standalone = ks is None
-        if standalone:
+        if ks is None:
             await self._ensure_auth()
             ks = bot.KillSwitch(bot.OrderExecutor(env_dv=bot.ENV_DV))
         done = await asyncio.to_thread(ks.trigger_manual, "대시보드 수동 발동")

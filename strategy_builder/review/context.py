@@ -177,7 +177,7 @@ class MarketExtrasCache:
         self._fetch_news = fetch_news
         self._fetch_flows = fetch_flows
         self._ttl = ttl_sec
-        self._cache: Dict[str, tuple] = {}
+        self._cache: Dict[str, Tuple[Any, ...]] = {}
         self._lock = threading.Lock()
         self._fetch_locks: Dict[str, threading.Lock] = {}  # 종목별 조회는 한 번에 하나 (동시 미스 시 중복 호출 방지)
 

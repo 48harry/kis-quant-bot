@@ -895,7 +895,7 @@ def get_minutes_on(stock_code: str, day: str, env_dv: str = "real", max_pages: i
         logger.info(f"일별 분봉 조회 보류: {stock_code} {day} - 장이 끝나지 않은 날")
         return None
     try:
-        rows: dict[str, list] = {}
+        rows: dict[str, list[Any]] = {}
         hour = "153000"
         complete = False
         for _ in range(max(1, max_pages)):

@@ -220,7 +220,7 @@ class DailyJsonlWriter:
         self.keep_days = keep_days
         self._today = today
         self._date: Optional[date] = None
-        self._fh = None
+        self._fh: Optional[IO[str]] = None
         self._lock = threading.Lock()
 
     def path_for(self, d: date) -> Path:
@@ -238,13 +238,16 @@ class DailyJsonlWriter:
         """
         with self._lock:
             d = self._today()
-            if d != self._date or self._fh is None:
-                self._open(d)
-            self._fh.write(line + "\n")
-            self._fh.flush()  # 강제 종료돼도 남도록 (분석 목적상 유실 방지가 우선)
+            fh = self._fh if d == self._date and self._fh is not None else self._open(d)
+            fh.write(line + "\n")
+            fh.flush()  # 강제 종료돼도 남도록 (분석 목적상 유실 방지가 우선)
 
-    def _open(self, d: date) -> None:
-        """d 날짜 파일을 추가 모드로 연다. 마지막 줄이 잘려 있으면 개행을 보충하고 보관기간 정리를 한다."""
+    def _open(self, d: date) -> IO[str]:
+        """d 날짜 파일을 추가 모드로 연다. 마지막 줄이 잘려 있으면 개행을 보충하고 보관기간 정리를 한다.
+
+        Returns:
+            새로 연 파일 핸들 (``self._fh`` 와 같다).
+        """
         if self._fh is not None:
             self._fh.close()
         self.log_dir.mkdir(parents=True, exist_ok=True)
@@ -254,11 +257,13 @@ class DailyJsonlWriter:
             with path.open("rb") as f:  # 강제 종료로 잘린 마지막 줄에 새 줄이 붙지 않도록
                 f.seek(-1, os.SEEK_END)
                 needs_newline = f.read(1) != b"\n"
-        self._fh = path.open("a", encoding="utf-8")
+        fh = path.open("a", encoding="utf-8")
+        self._fh = fh
         if needs_newline:
-            self._fh.write("\n")
+            fh.write("\n")
         self._date = d
         self._cleanup(d)
+        return fh
 
     def _cleanup(self, today: date) -> None:
         """이 prefix 의 파일(압축본 포함) 중 keep_days 보다 오래된 것을 지운다 (0 이하면 보관, 삭제 실패는 무시)."""
@@ -388,7 +393,7 @@ def _install_exception_hooks() -> None:
         """워커 스레드 미처리 예외를 CRITICAL 로 남기고 이전 훅을 부른다 (SystemExit 는 기록하지 않음)."""
         if args.exc_type is not SystemExit:
             log.critical("스레드 %s 예외: %s", getattr(args.thread, "name", "?"), args.exc_value,
-                         exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+                         exc_info=args.exc_value)  # 예외 객체가 자기 트레이스백을 들고 있다
         prev_thread(args)  # 기본 동작(표준 오류 출력)도 유지
 
     sys.excepthook = sys_hook

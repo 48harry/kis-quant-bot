@@ -198,7 +198,7 @@ class NewsStanceStore:
                 logger.warning("뉴스 스탠스 끄기 상태 파일을 읽지 못해 끄지 않은 것으로 봅니다: %s", message)
             return False
         self._override_warned = None
-        return data["day"] == self._today().isoformat() and data["disabled"]
+        return bool(data["day"] == self._today().isoformat() and data["disabled"])
 
     def set_override(self, disabled: bool) -> None:
         """오늘 끄기(True) / 다시 켜기(False)를 원자 저장한다.

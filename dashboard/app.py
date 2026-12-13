@@ -87,6 +87,7 @@ from .schemas import (  # noqa: E402
     NewsResponse,
     OvernightResponse,
     OvernightResumeRequest,
+    PresetModel,
     PresetsResponse,
     ReviewsResponse,
     UniverseQuotesResponse,
@@ -265,7 +266,7 @@ def _peer_origins() -> Set[str]:
     extra = {h.strip().lower() for h in os.environ.get("DASHBOARD_ALLOWED_HOSTS", "").split(",") if h.strip()}
     hosts = ({"127.0.0.1", "localhost", os.environ.get("DASHBOARD_HOST", "127.0.0.1").strip().lower()} | extra) \
         - {"0.0.0.0", "::", ""}
-    return {f"http://{h}:{profile.port(p)}" for h in hosts for p in profile.DEFAULT_PORTS}
+    return {f"http://{h}:{profile.port(p)}" for h in hosts for p in ("demo", "real")}
 
 
 def _origin_of(url: str) -> str:
@@ -428,7 +429,8 @@ def require_token(x_dashboard_token: Optional[str] = Header(default=None)) -> No
 
 def ctl() -> BotController:
     """lifespan 이 만든 봇 컨트롤러 (``app.state.controller``)."""
-    return app.state.controller
+    controller: BotController = app.state.controller
+    return controller
 
 
 # =============================================================================
@@ -753,7 +755,8 @@ async def universe_quotes(force: bool = False) -> UniverseQuotesResponse:
 async def presets() -> PresetsResponse:
     """설정 프리셋 목록. 화면은 선택한 값을 폼에 채우기만 하고, 저장은 기존 PUT /api/settings 로 한다
     (실전 상한 확인 등 저장 규칙을 그대로 거치게)."""
-    return PresetsResponse(presets=[p.to_dict() for p in PRESETS], current=match_preset(ctl().settings))
+    return PresetsResponse(presets=[PresetModel(**p.to_dict()) for p in PRESETS],
+                           current=match_preset(ctl().settings))
 
 
 def _guarded_changes(old: BotSettings, new: BotSettings) -> List[Tuple[str, str, str, bool]]:

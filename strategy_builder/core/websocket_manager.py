@@ -36,7 +36,7 @@ def poll_wait(interval: float, fails: int) -> float:
     Returns:
         주기(초).
     """
-    return interval * min(POLL_BACKOFF_MAX_MULT, 2 ** max(0, fails - 1))
+    return float(interval * min(POLL_BACKOFF_MAX_MULT, 2 ** max(0, fails - 1)))
 
 
 class OrderbookClient(Protocol):
@@ -70,7 +70,7 @@ class OrderbookWebSocketManager:
         self.env_dv = env_dv
         self.poll_interval = poll_interval
         self.subscriptions: Dict[str, Set[Any]] = {}  # {stock_code: {client}}
-        self.polling_tasks: Dict[str, asyncio.Task] = {}  # {stock_code: task}
+        self.polling_tasks: Dict[str, asyncio.Task[None]] = {}  # {stock_code: task}
         self._failures: Dict[int, int] = {}  # {id(client): 연속 전송 실패 횟수}
         self.running = False
 
