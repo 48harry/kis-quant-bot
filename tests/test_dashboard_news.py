@@ -295,7 +295,10 @@ def test_news_invalid_reason_does_not_leak_local_paths(client, news_clock):
     stance_path().mkdir(parents=True)  # 파일 자리에 폴더 - 읽기 오류 문구에 경로가 들어간다
     n = _news(client)
     assert n["status"] == "invalid" and "읽지 못했습니다" in n["reason"]
-    assert str(Path.home()) not in n["reason"] and "~" in n["reason"]
+    home = str(Path.home())
+    assert home not in n["reason"]
+    if str(stance_path()).lower().startswith(home.lower()):  # Windows 임시 폴더는 홈 아래 - '~' 로 줄어든다
+        assert "~" in n["reason"]
 
 
 def test_news_stale_carries_stance_without_intensities(client, news_clock):

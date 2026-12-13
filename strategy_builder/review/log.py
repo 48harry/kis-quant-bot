@@ -52,7 +52,8 @@ class DecisionLogger:
         try:
             with self._lock:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
-                if self.path.exists() and self.path.stat().st_size > MAX_BYTES:
+                # is_file: 경로가 폴더면 순환하지 않는다 (POSIX 에서는 os.replace 가 폴더를 통째로 옮겨 버린다)
+                if self.path.is_file() and self.path.stat().st_size > MAX_BYTES:
                     try:  # 직전 1개만 보관. 대시보드가 읽는 중이면(Windows) 실패 → 이번 기록은 그대로 이어 쓴다
                         os.replace(self.path, self.path.with_name(self.path.name + ".1"))
                     except OSError as e:

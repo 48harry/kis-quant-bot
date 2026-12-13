@@ -32,7 +32,9 @@
 - **Run Tests**: `pytest` (`pytest.ini` → `tests/`만 수집, 네트워크 불필요)
 - **Run Single Test**: `pytest tests/test_main.py -k kill_switch`
 - **Coverage**: `pytest --cov --cov-report=term-missing` (`.coveragerc`: 브랜치 커버리지, 봇·대시보드·스크립트만. 현재 99.9% - 새 코드도 테스트로 덮는다). 여러 프로세스가 동시에 돌리면 `.coverage` 가 깨지므로 그때는 `COVERAGE_FILE` 을 따로 준다.
-- **Lint**: `ruff check --select E9,F,B main.py kis_auth.py strategy_builder dashboard tests scripts`
+- **Lint**: `ruff check .` (규칙·제외 폴더는 `pyproject.toml` 의 `[tool.ruff]`: E9,F,B)
+- **Type check**: `mypy` (`pyproject.toml` 의 `[tool.mypy]`: strict. `ignore_errors` 목록의 모듈은 고치는 대로 목록에서 뺀다)
+- **CI**: `.github/workflows/ci.yml` - 푸시·PR 마다 ubuntu·windows 에서 위 검사 + `pytest --cov --cov-fail-under=99`
 - **Docstring·Type hint check**: `ruff check --select D100,D101,D102,D103,D104,D105,D106,D107,ANN001,ANN002,ANN003,ANN201,ANN202,ANN204,ANN205,ANN206 main.py kis_auth.py strategy_builder dashboard scripts`
 - **뉴스 스탠스 (Claude Code, 웹 검색)**: `/news [--scheduled | 뉴스 문장]` (`.claude/commands/news.md`) - 인자 없음 = 직접 전체 브리핑, `--scheduled` = 예약용 전체 브리핑, 그 밖의 글 = 직접 입력한 뉴스 한 건. 저장하면 모의·실전 봇이 바로 반영하므로 사용자가 요청할 때만 실행. 단, 사용자가 켠 대시보드 '뉴스 자동 분석'(설정 `news_auto`)과 사용자가 만든 평일 09:10 예약 작업이 실행하는 `/news --scheduled` 는 사용자 요청으로 본다(되묻지 않고 끝까지). 그 밖에 세션이 스스로 `/news` 를 시작하지 않는다.
 - **뉴스 스탠스 CLI (KIS 호출 없음, 파일만)**: `python scripts/news_stance.py write <초안.json> [--source scheduled|manual]` (검증 → 원자 저장 → 이력) · `show [--env demo|real] [--json]` (상태·세기·반영 미리보기) · `when [--json]` (서울 시각·분석 구간·평가 대상 거래일)

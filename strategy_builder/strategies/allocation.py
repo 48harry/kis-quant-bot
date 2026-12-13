@@ -203,7 +203,8 @@ def _top_k_mask(blend: np.ndarray, k: int) -> np.ndarray:
     order = np.argsort(-np.nan_to_num(blend, nan=0.0), axis=1, kind="stable")
     mask = np.zeros(blend.shape, dtype=bool)
     np.put_along_axis(mask, order[:, :k], True, axis=1)
-    return mask & ~np.isnan(blend).any(axis=1)[:, None]
+    out: np.ndarray = mask & ~np.isnan(blend).any(axis=1)[:, None]
+    return out
 
 
 def rotation_weights(closes: pd.DataFrame, assets: Sequence[str], next_day: Optional[date] = None,
@@ -221,7 +222,7 @@ def rotation_weights(closes: pd.DataFrame, assets: Sequence[str], next_day: Opti
     """
     risky = list(assets)
     px = closes[risky]
-    flags = month_end_flags(px.index, next_day)
+    flags = month_end_flags(pd.DatetimeIndex(px.index), next_day)
     mask = _top_k_mask(blend_momentum(px).values, k)
     w = pd.DataFrame(np.where(mask, 1.0 / k, 0.0), index=px.index, columns=risky)
     return w.where(pd.DataFrame(np.repeat(flags[:, None], len(risky), axis=1), index=px.index, columns=risky)).ffill().fillna(0.0)
@@ -242,7 +243,7 @@ def rotation_pick(closes: pd.DataFrame, assets: Sequence[str], next_day: Optiona
     """
     risky = list(assets)
     px = closes[risky]
-    ends = np.flatnonzero(month_end_flags(px.index, next_day))
+    ends = np.flatnonzero(month_end_flags(pd.DatetimeIndex(px.index), next_day))
     if len(ends) == 0:
         return RotationPick(None, (), (), {}, {})
     blend = blend_momentum(px)
@@ -258,7 +259,7 @@ def rotation_pick(closes: pd.DataFrame, assets: Sequence[str], next_day: Optiona
                 for c in risky}
     rank: Dict[str, int] = {}
     if not blend.iloc[last].isna().any():
-        order = np.argsort(-blend.iloc[last].values, kind="stable")
+        order = np.argsort(-blend.iloc[last].to_numpy(dtype=float), kind="stable")
         rank = {risky[j]: r + 1 for r, j in enumerate(order)}
     previous = chosen(int(ends[-2])) if len(ends) > 1 else ()
     return RotationPick(px.index[last], chosen(last), previous, momentum, rank)

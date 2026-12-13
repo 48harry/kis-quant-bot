@@ -50,6 +50,10 @@ from Crypto.Util.Padding import unpad
 
 from strategy_builder.envutil import env_float, env_int
 
+# 디버그 출력(_DEBUG)·샘플 호환 print* 메서드는 이 로거로 남긴다. 봇 본체 로그는 기존처럼 루트 logging.
+logger = logging.getLogger(__name__)
+
+
 def clearConsole() -> int:
     """콘솔 화면 지우기 (샘플 호환, 봇에서는 사용하지 않음). os.system 종료 코드 반환"""
     return os.system("cls" if os.name in ("nt", "dos") else "clear")
@@ -303,7 +307,6 @@ def _setTRENV(cfg: Dict[str, Any]) -> None:
         "my_url_ws": cfg["my_url_ws"],
     }  # 모의 도메인 (https://openapivts.koreainvestment.com:29443)
 
-    # print(cfg['my_app'])
     global _TRENV
     _TRENV = nt1(**d)
 
@@ -361,7 +364,6 @@ def changeTREnv(token_key: Optional[str], svr: str = "prod", product: str = _cfg
     cfg["my_token"] = token_key if token_key else prev_token
     cfg["my_url_ws"] = _cfg["ops" if svr == "prod" else "vops"]
 
-    # print(cfg)
     _setTRENV(cfg)
 
 
@@ -491,7 +493,7 @@ def _auth(svr: str, product: str, force: bool = False) -> bool:
     _autoReAuth = True  # 이후 API 호출 시 토큰 만료(1일) 자동 재발급
 
     if _DEBUG:
-        print(f"[{_last_auth_time}] => get AUTH Key completed!")
+        logger.info("[%s] => get AUTH Key completed!", _last_auth_time)
     return True
 
 
@@ -540,7 +542,7 @@ def getEnv() -> Dict[str, Any]:
 def smart_sleep() -> None:
     """현재 서버의 호출 최소 간격(_smartSleep)만큼 대기 (웹소켓 샘플용, REST 는 _url_fetch 가 자체 대기)"""
     if _DEBUG:
-        print(f"[RateLimit] Sleeping {_smartSleep}s ")
+        logger.info("[RateLimit] Sleeping %ss", _smartSleep)
 
     time.sleep(_smartSleep)
 
@@ -647,31 +649,17 @@ class APIResp:
         return self._err_message
 
     def printAll(self) -> None:
-        """헤더·본문 전체를 stdout 에 출력 (디버그용)"""
-        print("<Header>")
-        for x in self.getHeader()._fields:
-            print(f"\t-{x}: {getattr(self.getHeader(), x)}")
-        print("<Body>")
-        for x in self.getBody()._fields:
-            print(f"\t-{x}: {getattr(self.getBody(), x)}")
+        """헤더·본문 전체를 로그(INFO)로 남긴다 (디버그용, 이름은 샘플 호환)."""
+        lines = ["<Header>"]
+        lines += [f"\t-{x}: {getattr(self.getHeader(), x)}" for x in self.getHeader()._fields]
+        lines.append("<Body>")
+        lines += [f"\t-{x}: {getattr(self.getBody(), x)}" for x in self.getBody()._fields]
+        logger.info("\n".join(lines))
 
     def printError(self, url: str) -> None:
-        """오류 요약(HTTP 코드·rt_cd·msg_cd·msg1)을 stdout 에 출력 (샘플 호환, 봇은 logging 사용)"""
-        print(
-            "-------------------------------\nError in response: ",
-            self.getResCode(),
-            " url=",
-            url,
-        )
-        print(
-            "rt_cd : ",
-            self.getBody().rt_cd,
-            "/ msg_cd : ",
-            self.getErrorCode(),
-            "/ msg1 : ",
-            self.getErrorMessage(),
-        )
-        print("-------------------------------")
+        """오류 요약(HTTP 코드·rt_cd·msg_cd·msg1)을 로그(ERROR)로 남긴다 (이름은 샘플 호환)."""
+        logger.error("Error in response: %s url=%s | rt_cd: %s / msg_cd: %s / msg1: %s",
+                     self.getResCode(), url, self.getBody().rt_cd, self.getErrorCode(), self.getErrorMessage())
 
     # end of class APIResp
 
@@ -747,17 +735,12 @@ class APIRespError(APIResp):
         return EmptyHeader()
 
     def printAll(self) -> None:
-        """상태 코드·오류 원문을 stdout 에 출력 (디버그용)"""
-        print("=== ERROR RESPONSE ===")
-        print(f"Status Code: {self.status_code}")
-        print(f"Error Message: {self.error_text}")
-        print("======================")
+        """상태 코드·오류 원문을 로그(INFO)로 남긴다 (디버그용, 이름은 샘플 호환)."""
+        logger.info("=== ERROR RESPONSE ===\nStatus Code: %s\nError Message: %s", self.status_code, self.error_text)
 
     def printError(self, url: str = "") -> None:
-        """상태 코드·오류 원문(과 url)을 stdout 에 출력"""
-        print(f"Error Code : {self.status_code} | {self.error_text}")
-        if url:
-            print(f"URL: {url}")
+        """상태 코드·오류 원문(과 url)을 로그(ERROR)로 남긴다 (이름은 샘플 호환)."""
+        logger.error("Error Code : %s | %s%s", self.status_code, self.error_text, f" | URL: {url}" if url else "")
 
 
 ########### API call wrapping : API 호출 공통
@@ -996,10 +979,8 @@ def _url_fetch(
                 headers[x] = appendHeaders.get(x)
 
     if _DEBUG:
-        print("< Sending Info >")
-        print(f"URL: {url}, TR: {tr_id}")
-        print(f"<header>\n{_masked(headers)}")
-        print(f"<body>\n{params}")
+        logger.info("< Sending Info >\nURL: %s, TR: %s\n<header>\n%s\n<body>\n%s",
+                    url, tr_id, _masked(headers), params)
 
     global _last_api_call_time, _ledger_next_call
     rate_codes = _RATE_LIMIT_CODES_POST if postFlag else _RATE_LIMIT_CODES
@@ -1024,7 +1005,7 @@ def _url_fetch(
             if elapsed < _smartSleep:
                 wait_time = _smartSleep - elapsed
                 if _DEBUG:
-                    print(f"[RateLimit] Waiting {wait_time:.3f}s before API call")
+                    logger.info("[RateLimit] Waiting %.3fs before API call", wait_time)
                 time.sleep(wait_time)
             _last_api_call_time = sent_at = time.monotonic()
             if ledger:
@@ -1085,10 +1066,6 @@ def _url_fetch(
         return APIRespError(res.status_code, res.text)
 
 
-# auth()
-# print("Pass through the end of the line")
-
-
 ########### New - websocket 대응
 
 _base_headers_ws = {
@@ -1143,7 +1120,7 @@ def auth_ws(svr: str = "prod", product: str = _cfg["my_prod"]) -> None:
     _last_auth_ws_time = datetime.now()
 
     if _DEBUG:
-        print(f"[{_last_auth_ws_time}] => get AUTH Key completed!")
+        logger.info("[%s] => get AUTH Key completed!", _last_auth_ws_time)
 
 
 def reAuth_ws(svr: str = "prod", product: str = _cfg["my_prod"]) -> None:
@@ -1178,9 +1155,7 @@ def data_fetch(
                 headers[x] = appendHeaders.get(x)
 
     if _DEBUG:
-        print("< Sending Info >")
-        print(f"TR: {tr_id}")
-        print(f"<header>\n{_masked(headers)}")
+        logger.info("< Sending Info >\nTR: %s\n<header>\n%s", tr_id, _masked(headers))
 
     inp = {
         "tr_id": tr_id,
@@ -1412,9 +1387,9 @@ class KISWebSocket:
                 )
 
                 if rsp.isPingPong:
-                    print(f"### RECV [PINGPONG] [{raw}]")
+                    logger.debug("### RECV [PINGPONG] [%s]", raw)
                     await ws.pong(raw)
-                    print(f"### SEND [PINGPONG] [{raw}]")
+                    logger.debug("### SEND [PINGPONG] [%s]", raw)
 
                 if self.result_all_data:
                     show_result = True
@@ -1447,7 +1422,7 @@ class KISWebSocket:
                         self.__subscriber(ws),
                     )
             except Exception as e:
-                print("Connection exception >> ", e)
+                logger.warning("Connection exception >> %s", e)
                 self.retry_count += 1
                 await asyncio.sleep(1)
 
@@ -1542,4 +1517,4 @@ class KISWebSocket:
         try:
             asyncio.run(self.__runner())
         except KeyboardInterrupt:
-            print("Closing by KeyboardInterrupt")
+            logger.info("Closing by KeyboardInterrupt")

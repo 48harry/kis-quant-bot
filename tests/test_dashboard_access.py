@@ -215,6 +215,19 @@ def test_public_text_rewrites_project_and_home_paths():
     assert _public_text("D:\\other\\file.txt") == "D:\\other\\file.txt"
 
 
+def test_path_re_matches_windows_and_posix_paths_whole():
+    """경로 패턴은 OS 와 상관없이 경로 전체만 잡는다 (POSIX 는 맨 앞 '/' 포함, 다른 이름의 일부는 제외)."""
+    from pathlib import PurePosixPath, PureWindowsPath
+
+    from dashboard.app import _path_re
+    win = re.compile(_path_re(PureWindowsPath("C:\\Users\\kim")), re.IGNORECASE)
+    assert win.sub("~", "C:/Users/kim/AppData") == "~/AppData"
+    posix = re.compile(_path_re(PurePosixPath("/root")) + r"(?![\w.-])")
+    assert posix.sub("~", "/root/x") == "~/x"
+    assert posix.sub("~", "/tmp/pytest-of-root/x") == "/tmp/pytest-of-root/x"  # 다른 이름의 일부는 그대로
+    assert posix.sub("~", "/srv/root/x") == "/srv/root/x"  # 다른 경로 한가운데도 그대로
+
+
 def test_security_headers(client):
     for path in ("/", "/static/app.js", "/api/status"):
         h = client.get(path).headers

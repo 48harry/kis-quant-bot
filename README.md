@@ -6,6 +6,7 @@
 
 자동매매 봇 · 관리 대시보드 · 백테스트·연구 도구
 
+[![CI](https://github.com/48harry/kis-quant-bot/actions/workflows/ci.yml/badge.svg)](https://github.com/48harry/kis-quant-bot/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![pandas](https://img.shields.io/badge/pandas-150458?logo=pandas&logoColor=white)
@@ -123,7 +124,8 @@ flowchart TB
 |---|---|
 | 테스트 | 약 30,000줄 (본 코드 약 29,000줄). 네트워크 없이 가짜 `kis_auth` 로 실행 |
 | 커버리지 | **99.9%** (브랜치 포함) |
-| 정적 검사 | `ruff` 린트(E9·F·B), 모든 함수에 한국어 docstring·타입 힌트 |
+| 정적 검사 | `ruff` 린트(E9·F·B), `mypy --strict`(일부 모듈은 단계적 적용), 모든 함수에 한국어 docstring·타입 힌트 |
+| CI | GitHub Actions 에서 푸시·PR 마다 리눅스·윈도우로 테스트(커버리지 99% 미만이면 실패)·ruff·mypy 실행 |
 | 알려진 버그 | 바로 못 고치면 `xfail(strict=True)` 로 남깁니다. 고치면 테스트가 표시를 지우라고 알려 줍니다 |
 
 ## 🚀 빠른 시작

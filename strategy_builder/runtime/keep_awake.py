@@ -46,7 +46,7 @@ class SystemPowerStatus(ctypes.Structure):
 
 def _kernel32() -> Any:
     """Win32 kernel32 (테스트가 가짜로 바꾼다)."""
-    return ctypes.windll.kernel32  # type: ignore[attr-defined]
+    return ctypes.windll.kernel32  # type: ignore[attr-defined, unused-ignore]  # windll 은 윈도우에만 있음
 
 
 def keep_awake(on: bool) -> bool:

@@ -199,7 +199,7 @@ class OvernightState:
         """
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
-        except FileNotFoundError:
+        except (FileNotFoundError, NotADirectoryError):  # 부모가 파일이면 POSIX 는 NotADirectoryError - 역시 '파일 없음'
             return self
         except (OSError, ValueError) as e:
             return self._mark_broken(f"읽기 실패: {e}")

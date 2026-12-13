@@ -32,7 +32,7 @@ import re
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
-from pathlib import Path
+from pathlib import Path, PurePath
 from typing import Any, AsyncIterator, Awaitable, Callable, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlsplit
 
@@ -87,6 +87,7 @@ from .schemas import (  # noqa: E402
     NewsResponse,
     OvernightResponse,
     OvernightResumeRequest,
+    PresetModel,
     PresetsResponse,
     ReviewsResponse,
     UniverseQuotesResponse,
@@ -117,9 +118,18 @@ _DOCS_PATHS = ("/api/docs", "/api/docs/oauth2-redirect", "/api/openapi.json")  #
 _HEADER_FREE_API = ("/api/health", *_DOCS_PATHS)  # 화면 헤더 없이 받는 API
 
 
-def _path_re(p: Path) -> str:
-    """경로 p 를 찾는 정규식 조각 - 구분자는 \\ 와 / 를 같게, repr·JSON 처럼 \\ 가 겹쳐도 (대소문자는 플래그로)."""
-    return r"[\\/]+".join(re.escape(part) for part in re.split(r"[\\/]+", str(p)) if part)
+def _path_re(p: PurePath) -> str:
+    """경로 p 를 찾는 정규식 조각 - 구분자는 \\ 와 / 를 같게, repr·JSON 처럼 \\ 가 겹쳐도 (대소문자는 플래그로).
+
+    POSIX 경로(``/home/user``)처럼 구분자로 시작하면 맨 앞 구분자도 패턴에 넣고, 앞에 이름 글자가 붙은 자리
+    (``pytest-of-user`` 같은 이름의 일부)는 잡지 않는다. 빼면 ``home/user`` 가 다른 경로 한가운데에서도 맞아
+    '/~' 같은 깨진 문구가 된다.
+    """
+    s = str(p)
+    body = r"[\\/]+".join(re.escape(part) for part in re.split(r"[\\/]+", s) if part)
+    if re.match(r"[\\/]", s):
+        return r"(?<![\w.-])[\\/]+" + body
+    return body
 
 
 # 응답에서 이 PC 의 경로를 줄이는 규칙 (프로젝트 폴더 안 → 상대 경로, 그 밖 → 홈을 ~ 로). 프로젝트를 먼저 - 홈 아래에 있다
@@ -256,7 +266,7 @@ def _peer_origins() -> Set[str]:
     extra = {h.strip().lower() for h in os.environ.get("DASHBOARD_ALLOWED_HOSTS", "").split(",") if h.strip()}
     hosts = ({"127.0.0.1", "localhost", os.environ.get("DASHBOARD_HOST", "127.0.0.1").strip().lower()} | extra) \
         - {"0.0.0.0", "::", ""}
-    return {f"http://{h}:{profile.port(p)}" for h in hosts for p in profile.DEFAULT_PORTS}
+    return {f"http://{h}:{profile.port(p)}" for h in hosts for p in ("demo", "real")}
 
 
 def _origin_of(url: str) -> str:
@@ -419,7 +429,8 @@ def require_token(x_dashboard_token: Optional[str] = Header(default=None)) -> No
 
 def ctl() -> BotController:
     """lifespan 이 만든 봇 컨트롤러 (``app.state.controller``)."""
-    return app.state.controller
+    controller: BotController = app.state.controller
+    return controller
 
 
 # =============================================================================
@@ -744,7 +755,8 @@ async def universe_quotes(force: bool = False) -> UniverseQuotesResponse:
 async def presets() -> PresetsResponse:
     """설정 프리셋 목록. 화면은 선택한 값을 폼에 채우기만 하고, 저장은 기존 PUT /api/settings 로 한다
     (실전 상한 확인 등 저장 규칙을 그대로 거치게)."""
-    return PresetsResponse(presets=[p.to_dict() for p in PRESETS], current=match_preset(ctl().settings))
+    return PresetsResponse(presets=[PresetModel(**p.to_dict()) for p in PRESETS],
+                           current=match_preset(ctl().settings))
 
 
 def _guarded_changes(old: BotSettings, new: BotSettings) -> List[Tuple[str, str, str, bool]]:

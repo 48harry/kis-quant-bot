@@ -224,7 +224,8 @@ def blocked_summary(log_dir: Optional[str | Path] = None, days: int = 1,
         near = [x for x in by_code.get(code, []) if ts is not None and abs(x[0] - ts) <= BLOCK_MATCH_SEC]
         if not near:
             continue
-        hit = min(near, key=lambda x: abs(x[0] - ts))
+        t0 = ts  # near 가 비지 않았으면 ts 는 None 이 아니다
+        hit = min(near, key=lambda x: abs(x[0] - t0) if t0 is not None else 0.0)
         by_code[code].remove(hit)
         pnl = _num(hit[1], "pnl")
         r["matched"] += 1

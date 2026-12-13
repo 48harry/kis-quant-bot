@@ -7,7 +7,7 @@ Applied Skills: skills/investment-strategy-framework.md
 """
 
 import logging
-from typing import Optional
+from typing import Any, Optional
 
 import pandas as pd
 
@@ -95,7 +95,7 @@ class PositionManager:
 
         return stock_code in holdings["stock_code"].values
 
-    def get_position(self, stock_code: str) -> Optional[dict]:
+    def get_position(self, stock_code: str) -> Optional[dict[Any, Any]]:
         """
         특정 종목의 포지션 정보 조회
 
